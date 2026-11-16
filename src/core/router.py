@@ -56,3 +56,16 @@ class EventRouter:
                 func(_next)
             except Exception as error:
                 self._errors.append(error)
+
+    def drain(self, max_iteration: int = 1000) -> int:
+        '''Drains queue until empty'''
+
+        count = 0
+
+        while count < max_iteration and len(self._queue) > 0:
+            self.dispatch_next()
+            count += 1
+
+        return count
+
+
