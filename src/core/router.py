@@ -1,6 +1,7 @@
 '''
 src/core/router.py
 #TODO: Make test cases
+#TODO: Make error manager
 '''
 from typing import Callable, Iterable, overload
 from collections import defaultdict, deque
@@ -11,6 +12,7 @@ class EventRouter:
     def __init__(self):
         self._queue: deque[BaseEvent] = deque()
         self._registry: defaultdict[type[BaseEvent], dict[Callable, None]] = defaultdict(dict)
+        self._errors = [] #Temp for now
 
     @overload
     def subscribe[T: BaseEvent](self, event: type[T], contact: Callable[[T], None]) -> None:
@@ -40,12 +42,17 @@ class EventRouter:
         if len(self._queue) == 0:
             return
 
-        _next = self._queue.popleft()
-        _funcs = self._registry[type(_next)]
+        _next: BaseEvent = self._queue.popleft()
+        _handlers: dict[Callable, None] = {}
 
-        if _funcs:
-            for func in _funcs:
-                try:
-                    func(_next)
-                except Exception as error:
-                    pass #log / pass error?. If error, don't want it to interrupt different strategies.
+        #Solves events ignoring BaseEvent
+        for cls in type(_next).mro():
+            if issubclass(cls, BaseEvent) and cls in self._registry:
+                for func in self._registry[cls]:
+                    _handlers[func] = None
+
+        for func in _handlers:
+            try:
+                func(_next)
+            except Exception as error:
+                self._errors.append(error)
