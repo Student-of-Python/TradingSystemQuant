@@ -11,6 +11,7 @@ import pytest
 
 pytest.importorskip("alpaca")
 
+from src.core.results import ErrorCode
 from src.data.adapters.alpaca import AlpacaDataFeed
 from src.data.domain.enums import TimeResolution
 
@@ -39,6 +40,53 @@ def test_alpaca_bar_without_optional_fields():
 def test_bad_vendor_data_is_rejected_at_the_boundary():
     with pytest.raises(ValueError):
         AlpacaDataFeed.bar_from_alpaca(raw_bar(low=200.0), TimeResolution.DAILY)
+
+
+class FakeClient:
+    '''Stands in for StockHistoricalDataClient. get_stock_bars returns an object with .data like Alpaca's BarSet'''
+    def __init__(self, data=None, error=None):
+        self._data, self._error = data or {}, error
+        self.requests = []
+
+    def get_stock_bars(self, request):
+        self.requests.append(request)
+        if self._error:
+            raise self._error
+        return SimpleNamespace(data=self._data)
+
+
+START = datetime(2026, 11, 1, tzinfo=timezone.utc)
+END = datetime(2026, 11, 30, tzinfo=timezone.utc)
+
+
+def feed(**client_kwargs):
+    return AlpacaDataFeed("key", "secret", client=FakeClient(**client_kwargs))
+
+
+def test_fetch_translates_and_sorts_oldest_first():
+    later = raw_bar(timestamp=datetime(2026, 11, 4, tzinfo=timezone.utc))
+    earlier = raw_bar(timestamp=datetime(2026, 11, 3, tzinfo=timezone.utc))
+    result = feed(data={"AAPL": [later, earlier]}).get_historical_bars("AAPL", START, END)
+    assert result.is_success
+    assert [b.timestamp.day for b in result.value] == [3, 4]
+
+
+def test_fetch_symbol_with_no_data_is_empty_success():
+    result = feed(data={}).get_historical_bars("AAPL", START, END)
+    assert result.is_success and result.value == ()
+
+
+def test_client_error_becomes_connection_failure():
+    result = feed(error=RuntimeError("401 unauthorized")).get_historical_bars("AAPL", START, END)
+    assert not result.is_success
+    assert result.error.code == ErrorCode.CONNECTION_FAILURE
+    assert result.error.details["symbol"] == "AAPL"
+
+
+def test_bad_bar_from_alpaca_becomes_invalid_data():
+    result = feed(data={"AAPL": [raw_bar(low=200.0)]}).get_historical_bars("AAPL", START, END)
+    assert not result.is_success
+    assert result.error.code == ErrorCode.INVALID_DATA
 
 
 def test_data_domain_is_pure_stdlib():

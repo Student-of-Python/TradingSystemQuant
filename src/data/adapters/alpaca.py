@@ -3,7 +3,6 @@ src/data/adapters/alpaca.py
 
 Anti-corruption layer for Alpaca. Alpaca's types stop here; everything leaving this file is a MarketBar.
 '''
-from functools import lru_cache
 from datetime import datetime
 from typing import Any, ClassVar, Sequence
 
@@ -11,6 +10,7 @@ from alpaca.data.historical import StockHistoricalDataClient
 from alpaca.data.requests import StockBarsRequest
 from alpaca.data.timeframe import TimeFrame
 
+from src.core.results import Error, ErrorCode, Result
 from src.data.domain.enums import TimeResolution
 from src.data.domain.value import MarketBar
 
@@ -18,6 +18,7 @@ from src.data.domain.value import MarketBar
 class AlpacaDataFeed:
     '''
     Alpaca market feed. Historical only for now.
+    Wrap it in CachedDataFeed to avoid re-downloading the same history.
     '''
     _TIMEFRAMES: ClassVar[dict[TimeResolution, TimeFrame]] = {
         TimeResolution.MINUTE: TimeFrame.Minute,
@@ -32,7 +33,7 @@ class AlpacaDataFeed:
 
     @staticmethod
     def bar_from_alpaca(raw: Any, resolution: TimeResolution) -> MarketBar:
-        '''Translates one alpaca.data.models.Bar into a MarketBar.'''
+        '''Translates one alpaca.data.models.Bar into a MarketBar. Raises ValueError on bad data.'''
         return MarketBar.from_dict({
             "symbol": raw.symbol,
             "timestamp": raw.timestamp,
@@ -50,33 +51,30 @@ class AlpacaDataFeed:
                             symbol: str,
                             start: datetime,
                             end: datetime,
-                            timeframe: TimeResolution = TimeResolution.DAILY) -> Sequence[MarketBar]:
-        '''Fetches historical bars to warm up a strategy, oldest first'''
-        return list(self._get_historical_bars(symbol, start, end, timeframe))
-
-    @lru_cache(maxsize=256)
-    def _get_historical_bars(self,
-                             symbol: str,
-                             start: datetime,
-                             end: datetime,
-                             timeframe: TimeResolution) -> tuple[MarketBar, ...]:
+                            timeframe: TimeResolution = TimeResolution.DAILY) -> Result[tuple[MarketBar, ...]]:
+        '''Fetches historical bars, oldest first'''
+        details = {"symbol": symbol, "start": start.isoformat(), "end": end.isoformat(), "timeframe": timeframe.value}
         request = StockBarsRequest(
             symbol_or_symbols=symbol,
             start=start,
             end=end,
             timeframe=self._TIMEFRAMES[timeframe],
         )
-        raw_bars = self._client.get_stock_bars(request).data.get(symbol, [])
-        bars = [self.bar_from_alpaca(b, timeframe) for b in raw_bars]
-        return tuple(sorted(bars, key=lambda b: b.timestamp))
+        try:
+            raw_bars = self._client.get_stock_bars(request).data.get(symbol, [])
+        except Exception as e:
+            # network down, bad keys, rate limit... Alpaca raises a few different types, all mean "couldn't get data"
+            return Result.failure(Error.connection_failed(f"Alpaca request failed: {e}", details))
+
+        try:
+            bars = [self.bar_from_alpaca(b, timeframe) for b in raw_bars]
+        except ValueError as e:
+            return Result.failure(Error(code=ErrorCode.INVALID_DATA, msg=f"Alpaca sent a bad bar: {e}", details=details))
+
+        return Result.successful(tuple(sorted(bars, key=lambda b: b.timestamp)))
 
     def start_stream(self, symbols: Sequence[str]) -> None:
         raise NotImplementedError("live streaming not built yet")
 
     def stop_stream(self) -> None:
         raise NotImplementedError("live streaming not built yet")
-
-
-def bar_from_alpaca(raw: Any, resolution: TimeResolution) -> MarketBar:
-    '''Backward-compatible wrapper; prefer AlpacaDataFeed.bar_from_alpaca.'''
-    return AlpacaDataFeed.bar_from_alpaca(raw, resolution)

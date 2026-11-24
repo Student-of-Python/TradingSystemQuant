@@ -12,8 +12,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
+from src.core.results import Error, ErrorCode, Result
 from src.data.domain.enums import TimeResolution
 from src.data.domain.value import MarketBar
+
+COLUMNS = ("symbol", "timestamp", "resolution", "open", "high", "low", "close", "volume", "vwap", "trade_count")
 
 
 class CsvDataFeed:
@@ -26,13 +29,12 @@ class CsvDataFeed:
         self._path = Path(path)
 
     def _load(self) -> list[MarketBar]:
+        '''Raises OSError if the file can't be read, ValueError (with line number) on a bad row'''
         bars = []
         with self._path.open(newline="") as f:
             # line 1 is the header, so data starts at line 2
             for line_no, row in enumerate(csv.DictReader(f), start=2):
                 row = {k: (v if v != "" else None) for k, v in row.items()}
-                if row.get("trade_count") is not None:
-                    row["trade_count"] = int(row["trade_count"])
                 try:
                     bars.append(MarketBar.from_dict(row))
                 except ValueError as e:
@@ -43,16 +45,37 @@ class CsvDataFeed:
                             symbol: str,
                             start: datetime,
                             end: datetime,
-                            timeframe: TimeResolution = TimeResolution.DAILY) -> Sequence[MarketBar]:
+                            timeframe: TimeResolution = TimeResolution.DAILY) -> Result[tuple[MarketBar, ...]]:
         '''Bars for symbol/timeframe with start <= timestamp <= end, oldest first'''
+        try:
+            all_bars = self._load()
+        except OSError as e:
+            return Result.failure(Error.connection_failed(f"could not read {self._path}: {e}", {"path": str(self._path)}))
+        except ValueError as e:
+            return Result.failure(Error(code=ErrorCode.INVALID_DATA, msg=str(e), details={"path": str(self._path)}))
+
         bars = [
-            b for b in self._load()
+            b for b in all_bars
             if b.symbol == symbol and b.resolution == timeframe and start <= b.timestamp <= end
         ]
-        return sorted(bars, key=lambda b: b.timestamp)
+        return Result.successful(tuple(sorted(bars, key=lambda b: b.timestamp)))
 
     def start_stream(self, symbols: Sequence[str]) -> None:
         raise NotImplementedError("CSV feed is historical only")
 
     def stop_stream(self) -> None:
         raise NotImplementedError("CSV feed is historical only")
+
+
+def write_bars_csv(path: str | Path, bars: Sequence[MarketBar]) -> None:
+    '''Writes bars in the format CsvDataFeed reads. Decimals are written as exact strings.'''
+    with Path(path).open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(COLUMNS)
+        for b in bars:
+            writer.writerow([
+                b.symbol, b.timestamp.isoformat(), b.resolution.value,
+                b.open, b.high, b.low, b.close, b.volume,
+                "" if b.vwap is None else b.vwap,
+                "" if b.trade_count is None else b.trade_count,
+            ])

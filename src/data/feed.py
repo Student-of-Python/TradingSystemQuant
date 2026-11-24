@@ -7,21 +7,23 @@ Swapping Alpaca -> IBKR / yfinance / CSV = write one new adapter in src/data/ada
 from datetime import datetime
 from typing import Protocol, Sequence
 
+from src.core.results import Result
 from src.data.domain.enums import TimeResolution
 from src.data.domain.value import MarketBar
 
 
 class MarketDataProvider(Protocol):
     '''
-    Protocol for data providers. Adapters hand back domain MarketBars, never vendor objects / DataFrames.
+    Protocol for data providers. Adapters hand back domain MarketBars, never vendor objects / DataFrames,
+    and report failures as a Result instead of raising.
     '''
 
     def get_historical_bars(self,
                             symbol: str,
                             start: datetime,
                             end: datetime,
-                            timeframe: TimeResolution = TimeResolution.DAILY) -> Sequence[MarketBar]:
-        '''Fetches historical bars to warm up a strategy, oldest first'''
+                            timeframe: TimeResolution = TimeResolution.DAILY) -> Result[tuple[MarketBar, ...]]:
+        '''Historical bars with start <= timestamp <= end, oldest first'''
         ...
 
     def start_stream(self, symbols: Sequence[str]) -> None:
