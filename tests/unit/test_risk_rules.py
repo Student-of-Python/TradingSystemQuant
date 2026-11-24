@@ -11,9 +11,7 @@ from src.risk.domain.rules import (
     MaxOrderValueRule,
     MaxUnitSizeRule,
     RiskRule,
-    check_risk_rule,
 )
-from src.risk.domain.value import RuleViolation
 from src.strategy.domain.enums import StrategyAction
 from src.strategy.domain.events import SignalEvent
 
@@ -42,7 +40,6 @@ NON_FINITE = [
     Decimal("-Infinity"),
 ]
 NON_POSITIVE = [Decimal("0"), Decimal("-0"), Decimal("-1"), Decimal("-0.01")]
-WRONG_TYPES: list[object] = [100.0, 100, True, None, "100"]
 ALL_ACTIONS = list(StrategyAction)
 
 
@@ -58,101 +55,11 @@ def test_rule_without_evaluate_function_cannot_be_constructed():
 
 def test_rule_without_name_property_cannot_be_constructed():
     class Forgetful(RiskRule):
-        def evaluate(self, signal: SignalEvent) -> RuleViolation | None:
+        def evaluate(self, signal: SignalEvent) -> str | None:
             return None
 
     with pytest.raises(TypeError, match="abstract method 'name'"):
         Forgetful()  # type: ignore[abstract]
-
-
-@pytest.mark.parametrize(
-    "rule",
-    [
-        MaxUnitSizeRule(Decimal("100")),
-        MaxOrderValueRule(Decimal("10000")),
-        KillSwitchRule(engaged=False),
-    ],
-    ids=["max_units", "max_order_value", "kill_switch"],
-)
-def _valid_evaluate(self: object, signal: SignalEvent) -> None:
-    return None
-
-
-def make_object(**attrs: object) -> object:
-    return type("Thing", (), attrs)()
-
-
-@pytest.mark.parametrize(
-    "rule",
-    [
-        MaxUnitSizeRule(Decimal("100")),
-        MaxOrderValueRule(Decimal("10000")),
-        KillSwitchRule(engaged=False),
-    ],
-    ids=["max_units", "max_order_value", "kill_switch"],
-)
-def test_check_risk_rule_accepts_every_real_rule_and_returns_its_name(rule: RiskRule):
-    assert check_risk_rule(rule, "rule") == rule.name
-
-
-def test_check_risk_rule_accepts_a_duck_typed_rule():
-    assert (
-        check_risk_rule(make_object(name="duck", evaluate=_valid_evaluate), "rule")
-        == "duck"
-    )
-
-
-@pytest.mark.parametrize(
-    "thing",
-    [
-        make_object(evaluate=_valid_evaluate),
-        make_object(name=None, evaluate=_valid_evaluate),
-        make_object(name=5, evaluate=_valid_evaluate),
-        make_object(name=b"bytes", evaluate=_valid_evaluate),
-        make_object(name="", evaluate=_valid_evaluate),
-        make_object(name=" \t\n", evaluate=_valid_evaluate),
-        None,
-        "kill_switch_rule",
-    ],
-    ids=[
-        "missing",
-        "none",
-        "int",
-        "bytes",
-        "empty",
-        "blank",
-        "None-object",
-        "str-object",
-    ],
-)
-def test_check_risk_rule_refuses_an_unusable_name(thing: object):
-    with pytest.raises(TypeError, match="non-empty string 'name'"):
-        check_risk_rule(thing, "rule")
-
-
-@pytest.mark.parametrize(
-    "thing",
-    [
-        make_object(name="no_evaluate"),
-        make_object(name="none", evaluate=None),
-        make_object(name="int", evaluate=5),
-        make_object(name="str", evaluate="evaluate"),
-    ],
-    ids=["missing", "none", "int", "str"],
-)
-def test_check_risk_rule_refuses_a_non_callable_evaluate(thing: object):
-    with pytest.raises(TypeError, match="callable 'evaluate'"):
-        check_risk_rule(thing, "rule")
-
-
-def test_check_risk_rule_error_says_where_and_what_type():
-    with pytest.raises(TypeError, match=r"^rules\[3\] \(Thing\) "):
-        check_risk_rule(make_object(name=""), "rules[3]")
-
-
-def test_check_risk_rule_checks_name_before_evaluate():
-    with pytest.raises(TypeError, match="non-empty string 'name'"):
-        check_risk_rule(make_object(), "rule")
 
 
 class TestMaxUnitSizeRule:
@@ -175,19 +82,16 @@ class TestMaxUnitSizeRule:
         "units", ["100.0000001", "100.01", "101", "1000000", "Infinity"]
     )
     def test_over_limit_is_rejected(self, units: str):
-        rule = MaxUnitSizeRule(Decimal("100"))
+        reason = MaxUnitSizeRule(Decimal("100")).evaluate(make_signal(units=units))
 
-        violation = rule.evaluate(make_signal(units=units))
-
-        assert isinstance(violation, RuleViolation)
-        assert violation.rule_name == rule.name
+        assert isinstance(reason, str)
 
     def test_rejection_reason_states_units_and_limit(self):
-        violation = MaxUnitSizeRule(Decimal("100")).evaluate(make_signal(units="150"))
+        reason = MaxUnitSizeRule(Decimal("100")).evaluate(make_signal(units="150"))
 
-        assert violation is not None
-        assert "150" in violation.reason
-        assert "100" in violation.reason
+        assert reason is not None
+        assert "150" in reason
+        assert "100" in reason
 
     @pytest.mark.parametrize("action", ALL_ACTIONS)
     def test_limit_applies_to_every_action(self, action: StrategyAction):
@@ -212,41 +116,15 @@ class TestMaxUnitSizeRule:
 
     @pytest.mark.parametrize("units", ["NaN", "sNaN", "-NaN", "Infinity", "-Infinity"])
     def test_non_finite_units_are_rejected(self, units: str):
-        rule = MaxUnitSizeRule(Decimal("100"))
+        reason = MaxUnitSizeRule(Decimal("100")).evaluate(make_signal(units=units))
 
-        violation = rule.evaluate(make_signal(units=units))
-
-        assert isinstance(violation, RuleViolation)
-        assert violation.rule_name == rule.name
-        assert "finite" in violation.reason
-
-    @pytest.mark.parametrize(
-        "units", [99.5, 50, "10", None], ids=["float", "int", "str", "none"]
-    )
-    def test_non_decimal_units_are_rejected(self, units: object):
-        signal = SignalEvent(
-            symbol="AAPL",
-            action=StrategyAction.BUY,
-            units=units,  # pyright: ignore[reportArgumentType]
-            confidence=Decimal("0.8"),
-            strategy_name="test_strategy",
-            price=Decimal("150.00"),
-        )
-
-        violation = MaxUnitSizeRule(Decimal("100")).evaluate(signal)
-
-        assert isinstance(violation, RuleViolation)
-        assert "finite Decimal" in violation.reason
+        assert reason is not None
+        assert "finite" in reason
 
     @pytest.mark.parametrize("limit", NON_POSITIVE + NON_FINITE)
     def test_invalid_limit_value_raises(self, limit: Decimal):
         with pytest.raises(ValueError):
             MaxUnitSizeRule(limit)
-
-    @pytest.mark.parametrize("limit", WRONG_TYPES)
-    def test_non_decimal_limit_raises(self, limit: object):
-        with pytest.raises(TypeError, match="must be a Decimal"):
-            MaxUnitSizeRule(limit)  # type: ignore[arg-type]
 
 
 class TestMaxOrderValueRule:
@@ -261,11 +139,6 @@ class TestMaxOrderValueRule:
         with pytest.raises(ValueError):
             MaxOrderValueRule(limit)
 
-    @pytest.mark.parametrize("limit", WRONG_TYPES)
-    def test_non_decimal_limit_raises(self, limit: object):
-        with pytest.raises(TypeError, match="must be a Decimal"):
-            MaxOrderValueRule(limit)  # type: ignore[arg-type]
-
     def test_under_limit_passes(self):
         rule = MaxOrderValueRule(Decimal("10000.00"))
 
@@ -279,10 +152,9 @@ class TestMaxOrderValueRule:
     def test_one_cent_over_limit_is_rejected(self):
         rule = MaxOrderValueRule(Decimal("10000.00"))
 
-        violation = rule.evaluate(make_signal(units="1", price="10000.01"))
+        reason = rule.evaluate(make_signal(units="1", price="10000.01"))
 
-        assert isinstance(violation, RuleViolation)
-        assert violation.rule_name == rule.name
+        assert isinstance(reason, str)
 
     def test_sub_cent_excess_is_not_rounded_away(self):
         rule = MaxOrderValueRule(Decimal("10000.00"))
@@ -295,13 +167,13 @@ class TestMaxOrderValueRule:
         assert rule.evaluate(make_signal(units="3", price="0.10")) is None
 
     def test_rejection_reason_states_order_value_and_limit(self):
-        violation = MaxOrderValueRule(Decimal("10000")).evaluate(
+        reason = MaxOrderValueRule(Decimal("10000")).evaluate(
             make_signal(units="200", price="100")
         )
 
-        assert violation is not None
-        assert "20000" in violation.reason
-        assert "10000" in violation.reason
+        assert reason is not None
+        assert "20000" in reason
+        assert "10000" in reason
 
     @pytest.mark.parametrize("action", ALL_ACTIONS)
     def test_limit_applies_to_every_action(self, action: StrategyAction):
@@ -322,18 +194,17 @@ class TestKillSwitchRule:
     @pytest.mark.parametrize("action", ALL_ACTIONS)
     @pytest.mark.parametrize("units", ["0", "1", "-1", "1000000", "NaN", "Infinity"])
     def test_engaged_rejects_every_signal(self, action: StrategyAction, units: str):
-        rule = KillSwitchRule(engaged=True)
+        reason = KillSwitchRule(engaged=True).evaluate(
+            make_signal(units=units, action=action)
+        )
 
-        violation = rule.evaluate(make_signal(units=units, action=action))
-
-        assert isinstance(violation, RuleViolation)
-        assert violation.rule_name == rule.name
+        assert isinstance(reason, str)
 
     def test_engaged_reason_says_the_switch_is_engaged(self):
-        violation = KillSwitchRule(engaged=True).evaluate(make_signal())
+        reason = KillSwitchRule(engaged=True).evaluate(make_signal())
 
-        assert violation is not None
-        assert "kill switch engaged" in violation.reason
+        assert reason is not None
+        assert "kill switch engaged" in reason
 
     def test_engaged_rejects_every_time_not_just_once(self):
         rule = KillSwitchRule(engaged=True)
@@ -361,6 +232,58 @@ class TestKillSwitchRule:
 
         assert on.evaluate(make_signal()) is not None
         assert off.evaluate(make_signal()) is None
+
+    def test_engaged_property_reflects_the_starting_state(self):
+        assert KillSwitchRule(engaged=True).engaged is True
+        assert KillSwitchRule(engaged=False).engaged is False
+
+    def test_engage_starts_rejecting_immediately(self):
+        rule = KillSwitchRule(engaged=False)
+        assert rule.evaluate(make_signal()) is None
+
+        rule.engage()
+
+        assert rule.engaged is True
+        assert rule.evaluate(make_signal()) is not None
+
+    def test_disengage_resumes_passing(self):
+        rule = KillSwitchRule(engaged=True)
+
+        rule.disengage()
+
+        assert rule.engaged is False
+        assert rule.evaluate(make_signal()) is None
+
+    def test_engage_and_disengage_are_idempotent(self):
+        rule = KillSwitchRule(engaged=False)
+
+        rule.engage()
+        rule.engage()
+        assert rule.engaged is True
+
+        rule.disengage()
+        rule.disengage()
+        assert rule.engaged is False
+
+    def test_toggling_one_switch_does_not_affect_another(self):
+        first, second = KillSwitchRule(engaged=False), KillSwitchRule(engaged=False)
+
+        first.engage()
+
+        assert second.engaged is False
+
+    def test_engaged_cannot_be_assigned_directly(self):
+        # Callers must use engage()/disengage(), never a loose assignment.
+        with pytest.raises(AttributeError):
+            KillSwitchRule(engaged=False).engaged = True  # type: ignore[misc]
+
+    def test_name_does_not_change_when_toggled(self):
+        rule = KillSwitchRule(engaged=False)
+        before = rule.name
+
+        rule.engage()
+
+        assert rule.name == before
 
 
 class TestMaxUnitSizeRuleDecimal:

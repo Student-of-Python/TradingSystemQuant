@@ -39,7 +39,7 @@ class PassRule(RiskRule):
     def name(self) -> str:
         return self._name
 
-    def evaluate(self, signal: SignalEvent) -> RuleViolation | None:
+    def evaluate(self, signal: SignalEvent) -> str | None:
         self.calls += 1
         return None
 
@@ -303,27 +303,30 @@ class FakeRule(RiskRule):
     def name(self) -> str:
         return self._name
 
-    def evaluate(self, signal: SignalEvent) -> RuleViolation | None:
+    def evaluate(self, signal: SignalEvent) -> str | None:
         self.seen.append(signal)
         if self._log is not None:
             self._log.append(self._name)
         if self._raises is not None:
             raise self._raises
         if self._fails:
-            return RuleViolation(rule_name=self._name, reason=f"{self._name} failed")
+            return f"{self._name} failed"
         return None
 
 
-class ReturnsRule(RiskRule):
-    def __init__(self, value: object) -> None:
-        self._value = value
+class ReasonRule(RiskRule):
+    """A rule that returns a fixed reason, to pin how the manager treats it."""
+
+    def __init__(self, name: str, reason: str | None) -> None:
+        self._name = name
+        self._reason = reason
 
     @property
     def name(self) -> str:
-        return "returns_junk"
+        return self._name
 
-    def evaluate(self, signal: SignalEvent) -> RuleViolation | None:
-        return self._value  # pyright: ignore[reportReturnType]
+    def evaluate(self, signal: SignalEvent) -> str | None:
+        return self._reason
 
 
 def violation_names(verdict: RiskApprovedEvent | RiskRejectedEvent) -> list[str]:
@@ -527,19 +530,73 @@ def test_rules_after_a_raising_rule_are_still_run():
     assert len(after.seen) == 1
 
 
-@pytest.mark.parametrize(
-    "junk",
-    [False, 0, "", "failed", True, 1.5],
-    ids=["false", "zero", "empty-str", "str", "true", "float"],
-)
-def test_a_rule_returning_junk_gives_a_rejection_naming_it(junk: object):
-    verdict = RiskManager([ReturnsRule(junk)]).decide(make_signal())
+def test_a_rule_returning_none_passes():
+    verdict = RiskManager([ReasonRule("ok", None)]).decide(make_signal())
 
-    assert violation_names(verdict) == ["returns_junk"]
+    assert isinstance(verdict, RiskApprovedEvent)
 
 
-def test_junk_reason_names_the_type_returned():
-    verdict = RiskManager([ReturnsRule("failed")]).decide(make_signal())
+def test_an_empty_reason_is_still_a_rejection_not_a_pass():
+    # Only None means "pass". A falsy "" must never let a signal through.
+    verdict = RiskManager([ReasonRule("terse", "")]).decide(make_signal())
+
+    assert violation_names(verdict) == ["terse"]
+
+
+def test_the_manager_labels_each_violation_with_the_rules_name_and_reason():
+    verdict = RiskManager([ReasonRule("limit", "too big")]).decide(make_signal())
 
     assert isinstance(verdict, RiskRejectedEvent)
-    assert "str" in verdict.violations[0].reason
+    assert verdict.violations == (RuleViolation(rule_name="limit", reason="too big"),)
+
+
+def test_violations_keep_rule_order():
+    verdict = RiskManager(
+        [FakeRule("c", fails=True), FakeRule("a", fails=True), FakeRule("b", fails=True)]
+    ).decide(make_signal())
+
+    assert violation_names(verdict) == ["c", "a", "b"]
+
+
+def test_approval_lists_the_rule_names_in_order():
+    verdict = RiskManager([FakeRule("c"), FakeRule("a"), FakeRule("b")]).decide(
+        make_signal()
+    )
+
+    assert isinstance(verdict, RiskApprovedEvent)
+    assert verdict.rules_checked == ("c", "a", "b")
+
+
+def test_approval_lists_names_not_rule_objects():
+    verdict = RiskManager([FakeRule("a")]).decide(make_signal())
+
+    assert isinstance(verdict, RiskApprovedEvent)
+    assert all(isinstance(name, str) for name in verdict.rules_checked)
+
+
+def test_engaging_a_shared_kill_switch_changes_the_next_verdict():
+    kill_switch = KillSwitchRule(engaged=False)
+    manager = RiskManager([kill_switch, FakeRule("a")])
+
+    assert isinstance(manager.decide(make_signal()), RiskApprovedEvent)
+
+    kill_switch.engage()
+
+    assert violation_names(manager.decide(make_signal())) == ["kill_switch_rule"]
+
+
+def test_disengaging_a_shared_kill_switch_changes_the_next_verdict():
+    kill_switch = KillSwitchRule(engaged=True)
+    manager = RiskManager([kill_switch, FakeRule("a")])
+
+    assert isinstance(manager.decide(make_signal()), RiskRejectedEvent)
+
+    kill_switch.disengage()
+
+    assert isinstance(manager.decide(make_signal()), RiskApprovedEvent)
+
+
+def test_a_duplicate_kill_switch_is_never_silently_dropped():
+    # Dropping the second switch would discard the engaged one.
+    with pytest.raises(ValueError, match="Duplicate rule name 'kill_switch_rule'"):
+        RiskManager([KillSwitchRule(engaged=False), KillSwitchRule(engaged=True)])
