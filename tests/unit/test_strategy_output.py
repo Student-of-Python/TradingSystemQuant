@@ -3,12 +3,12 @@ import unittest
 
 from src.strategy.domain.enums import StrategyAction
 from src.strategy.domain.events import SignalEvent
-from src.strategy.domain.value import StrategyOutput
+from src.strategy.domain.value import Signal
 
 
-class StrategyOutputTest(unittest.TestCase):
-    def test_signal_has_price(self):
-        signal = SignalEvent(
+class SignalTest(unittest.TestCase):
+    def test_signal_event_wraps_signal(self):
+        signal = Signal(
             "AAPL",
             StrategyAction.BUY,
             Decimal("10"),
@@ -16,10 +16,11 @@ class StrategyOutputTest(unittest.TestCase):
             "momentum",
             Decimal("150.25"),
         )
-        self.assertEqual(signal.price, Decimal("150.25"))
+        event = SignalEvent(signal=signal)
+        self.assertEqual(event.signal.price, Decimal("150.25"))
 
-    def test_output_is_frozen(self):
-        output = StrategyOutput(
+    def test_signal_is_frozen(self):
+        signal = Signal(
             "AAPL",
             StrategyAction.SELL,
             Decimal("2"),
@@ -28,7 +29,7 @@ class StrategyOutputTest(unittest.TestCase):
             Decimal("100"),
         )
         with self.assertRaises(AttributeError):
-            output.action = StrategyAction.BUY
+            signal.action = StrategyAction.BUY
 
 
 if __name__ == "__main__":

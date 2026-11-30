@@ -3,11 +3,13 @@ data/value.py
 '''
 from __future__ import annotations
 from dataclasses import dataclass
+from decimal import Decimal
 
 @dataclass(frozen = True)
 class MarketBar:
-    '''#TODO: Complete '''
-    ...
+
+    symbol: str
+    close: Decimal
 
     def __post_init__(self):
         ... #Simple Data Validation.
