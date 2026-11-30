@@ -1,3 +1,5 @@
 # Data context dependencies (on top of the team's Python 3.12+ / pytest setup).
-# Only adapters/alpaca.py imports this; the domain, manager, CSV feed and cache do not.
+# Only adapters/alpaca.py imports alpaca-py; the domain, manager, CSV feed and cache do not.
 alpaca-py>=0.45,<1
+# Time zone database for market_hours.py. Linux/Mac already have one; Windows needs this package.
+tzdata

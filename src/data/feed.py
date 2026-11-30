@@ -27,9 +27,16 @@ class MarketDataProvider(Protocol):
         ...
 
     def start_stream(self, symbols: Sequence[str]) -> None:
-        '''Listens to live market bar updates and publish to router'''
+        '''Starts receiving live one-minute bars in the background (collected for drain_live)'''
         ...
 
     def stop_stream(self) -> None:
         '''Closes stream'''
+        ...
+
+    def drain_live(self) -> list[MarketBar]:
+        '''
+        Hands over every live bar received since the last call, and empties the inbox.
+        Called from the main thread (DataManager.pump); never blocks. Historical-only sources return [].
+        '''
         ...

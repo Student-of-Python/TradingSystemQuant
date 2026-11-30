@@ -1,7 +1,8 @@
 '''
 tests/unit/test_data_cache.py
 '''
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from src.core.results import Error, Result
@@ -84,3 +85,50 @@ def test_symbol_with_slash_makes_a_safe_filename(tmp_path):
     feed.get_historical_bars("BTC/USD", START, END)
     [path] = tmp_path.glob("*.csv")
     assert path.name.startswith("BTC-USD_DAILY_")
+
+
+class TaggedProvider(CountingProvider):
+    cache_tag = "iex-split"
+
+
+def test_provider_cache_tag_goes_in_the_filename(tmp_path):
+    CachedDataFeed(TaggedProvider(Result.successful(())), tmp_path, clock=lambda: NOW) \
+        .get_historical_bars("AAPL", START, END)
+    [path] = tmp_path.glob("*.csv")
+    assert path.name.startswith("AAPL_DAILY_iex-split_")
+
+
+def test_differently_tagged_providers_do_not_share_files(tmp_path):
+    CachedDataFeed(TaggedProvider(Result.successful((bar(3),))), tmp_path, clock=lambda: NOW) \
+        .get_historical_bars("AAPL", START, END)
+    raw = CountingProvider(Result.successful(()))
+    CachedDataFeed(raw, tmp_path, clock=lambda: NOW).get_historical_bars("AAPL", START, END)
+    assert raw.calls == 1
+
+
+def test_files_older_than_max_age_are_refetched(tmp_path):
+    provider = CountingProvider(Result.successful((bar(3),)))
+    feed = CachedDataFeed(provider, tmp_path, clock=lambda: NOW, max_age=timedelta(days=7))
+    feed.get_historical_bars("AAPL", START, END)
+    [path] = tmp_path.glob("*.csv")
+    eight_days_ago = (NOW - timedelta(days=8)).timestamp()
+    os.utime(path, (eight_days_ago, eight_days_ago))
+    feed.get_historical_bars("AAPL", START, END)
+    assert provider.calls == 2
+
+
+def test_files_within_max_age_are_used(tmp_path):
+    provider = CountingProvider(Result.successful((bar(3),)))
+    feed = CachedDataFeed(provider, tmp_path, clock=lambda: NOW, max_age=timedelta(days=7))
+    feed.get_historical_bars("AAPL", START, END)
+    [path] = tmp_path.glob("*.csv")
+    two_days_ago = (NOW - timedelta(days=2)).timestamp()
+    os.utime(path, (two_days_ago, two_days_ago))
+    feed.get_historical_bars("AAPL", START, END)
+    assert provider.calls == 1
+
+
+def test_live_bars_pass_through_uncached(tmp_path):
+    class Live(CountingProvider):
+        def drain_live(self): return [bar(3)]
+    assert CachedDataFeed(Live(Result.successful(())), tmp_path).drain_live() == [bar(3)]

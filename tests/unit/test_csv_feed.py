@@ -73,3 +73,7 @@ def test_write_then_read_round_trip(tmp_path):
 def test_no_streaming(tmp_path):
     with pytest.raises(NotImplementedError):
         write(tmp_path, "").start_stream(["AAPL"])
+
+
+def test_csv_has_no_live_bars(tmp_path):
+    assert write(tmp_path, "").drain_live() == []

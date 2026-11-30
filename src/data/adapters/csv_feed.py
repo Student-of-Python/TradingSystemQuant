@@ -66,6 +66,9 @@ class CsvDataFeed:
     def stop_stream(self) -> None:
         raise NotImplementedError("CSV feed is historical only")
 
+    def drain_live(self) -> list[MarketBar]:
+        return []
+
 
 def write_bars_csv(path: str | Path, bars: Sequence[MarketBar]) -> None:
     '''Writes bars in the format CsvDataFeed reads. Decimals are written as exact strings.'''
