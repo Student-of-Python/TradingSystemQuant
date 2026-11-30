@@ -1,14 +1,19 @@
 '''
 src/strategy/sma_crossover.py
 '''
+from collections.abc import Sequence
+from datetime import datetime
 from decimal import Decimal
 
+from src.data.domain.value import MarketBar
 from src.strategy.domain.enums import StrategyAction
-from src.strategy.domain.value import StrategyOutput
+from src.strategy.domain.value import Signal
+from src.strategy.indicators.sma import SimpleMovingAverage
 
 
 class SmaCrossOverStrategy:
-    '''Simple SMA crossover strategy'''
+    '''Simple SMA crossover strategy.
+    '''
 
     def __init__(
         self,
@@ -21,52 +26,63 @@ class SmaCrossOverStrategy:
         self._short = short_window
         self._long = long_window
         self._units = units
-        self._closes: list[Decimal] = []
-        self._prev_short: Decimal | None = None
-        self._prev_long: Decimal | None = None
+        self._fast_sma = SimpleMovingAverage(short_window)
+        self._slow_sma = SimpleMovingAverage(long_window)
+        self._prev_fast: Decimal | None = None
+        self._prev_slow: Decimal | None = None
 
     @property
     def strategy_id(self) -> str:
         return f"sma_crossover_{self._short}_{self._long}"
 
-    def on_warmup(self, historical_bars) -> None:
-        for bar in historical_bars:
+    @property
+    def symbol(self) -> str:
+        return self._symbol
+
+    def on_warmup(
+        self,
+        historical_bars: Sequence[MarketBar],
+        timestamps: Sequence[datetime],
+    ) -> None:
+        if len(historical_bars) != len(timestamps):
+            raise ValueError("historical_bars and timestamps must have the same length")
+        for bar, ts in zip(historical_bars, timestamps):
             if bar.symbol != self._symbol:
                 continue
-            self._closes.append(bar.close)
-            if len(self._closes) > self._long:
-                self._closes.pop(0)
-        if len(self._closes) >= self._long:
-            self._prev_short = self._avg(self._short)
-            self._prev_long = self._avg(self._long)
+            self._fast_sma.update(ts, bar.close)
+            self._slow_sma.update(ts, bar.close)
+        if self._fast_sma.is_ready and self._slow_sma.is_ready:
+            self._prev_fast = self._fast_sma.value
+            self._prev_slow = self._slow_sma.value
 
-    def on_bar(self, bar) -> StrategyOutput | None:
+    def on_bar(self, bar: MarketBar, timestamp: datetime) -> Signal | None:
         if bar.symbol != self._symbol:
             return None
 
-        self._closes.append(bar.close)
-        if len(self._closes) > self._long:
-            self._closes.pop(0)
-        if len(self._closes) < self._long:
+        self._fast_sma.update(timestamp, bar.close)
+        self._slow_sma.update(timestamp, bar.close)
+
+        if not (self._fast_sma.is_ready and self._slow_sma.is_ready):
             return None
 
-        short_sma = self._avg(self._short)
-        long_sma = self._avg(self._long)
+        fast = self._fast_sma.value
+        slow = self._slow_sma.value
+        assert fast is not None and slow is not None
 
         action = None
-        if self._prev_short is not None and self._prev_long is not None:
-            if self._prev_short <= self._prev_long and short_sma > long_sma:
+        if self._prev_fast is not None and self._prev_slow is not None:
+            if self._prev_fast <= self._prev_slow and fast > slow:
                 action = StrategyAction.BUY
-            elif self._prev_short >= self._prev_long and short_sma < long_sma:
+            elif self._prev_fast >= self._prev_slow and fast < slow:
                 action = StrategyAction.SELL
 
-        self._prev_short = short_sma
-        self._prev_long = long_sma
+        self._prev_fast = fast
+        self._prev_slow = slow
 
         if action is None:
             return None
 
-        return StrategyOutput(
+        return Signal(
             symbol=self._symbol,
             action=action,
             units=self._units,
@@ -74,7 +90,3 @@ class SmaCrossOverStrategy:
             strategy_name=self.strategy_id,
             price=bar.close,
         )
-
-    def _avg(self, window: int) -> Decimal:
-        values = self._closes[-window:]
-        return sum(values, Decimal("0")) / Decimal(window)
