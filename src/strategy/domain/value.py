@@ -1,30 +1,19 @@
 '''
 src/strategy/domain/value.py
 '''
-
-
 from dataclasses import dataclass
-from enums import StrategyAction
 from decimal import Decimal
 
+from src.strategy.domain.enums import StrategyAction
+
+
 @dataclass(frozen=True)
-class StrategyOutput:
+class Signal:
+    '''Trading intent produced by a strategy.'''
+
     symbol: str
-    action: StrategyAction # BUY, SELL, or HOLD
-    units: Decimal #Decimal
-    confidence: Decimal #Also more decimal
+    action: StrategyAction
+    units: Decimal
+    confidence: Decimal
     strategy_name: str
-
-
-
-'''def split_output(output: StrategyOutput) -> tuple[SignalEvent, MetricEvent]:
-    signal = SignalEvent(
-        output.symbol,
-        output.action,
-        output.units,
-        output.confidence,
-        output.strategy_name,
-    )
-    metric = MetricEvent(output.symbol, output.strategy_name, list(output.metrics))
-    return signal, metric
-'''
+    price: Decimal

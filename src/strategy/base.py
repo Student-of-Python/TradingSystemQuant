@@ -1,32 +1,39 @@
 '''
 src/strategy/base.py
 '''
-from typing import Protocol, Sequence, TypeAlias
-from src.data.domain.events import MarketBarEvent
+from datetime import datetime
+from typing import Protocol, Sequence
+
 from src.data.domain.value import MarketBar
-from src.strategy.domain.value import StrategyOutput
-from pandas import DataFrame
-
-HistoricalData: TypeAlias = pd.DataFrame | Sequence[MarketBar] #Will most likely have to stick with Dataframe because conversion cost between MarketBar and Dataframe is too expensive?
+from src.strategy.domain.value import Signal
 
 
-class Strategy(Protocol): #We make this parent class instead?
+class Strategy(Protocol):
     '''
-    Protocol for strategies
+    Protocol for strategies.
+
+    Strategies never see the Router or Events — only MarketBar values.
     '''
 
     @property
     def strategy_id(self) -> str:
         ...
 
-    def on_warmup(self, historical_bars: HistoricalData) -> None:
+    @property
+    def symbol(self) -> str:
+        '''Ticker this strategy trades.'''
+        ...
+
+    def on_warmup(
+        self,
+        historical_bars: Sequence[MarketBar],
+        timestamps: Sequence[datetime],
+    ) -> None:
+        # Sequence of bars, not DataFrame/events. This helps keep the strategy library free.
+        # timestamps[i] is the UTC time of historical_bars[i].
         '''Warms strategy up with historical data'''
         ...
 
-    def on_bar(self, bar: MarketBarEvent) -> StrategyOutput | None:
-        '''Strategy output based on a new market bar'''
+    def on_bar(self, bar: MarketBar, timestamp: datetime) -> Signal | None:
+        '''Strategy intent based on a new market bar, or None if no trade.'''
         ...
-
-    #TODO: Do we need any other interface methods for Strategy?
-
-

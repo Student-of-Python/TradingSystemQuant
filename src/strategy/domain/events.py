@@ -1,25 +1,17 @@
 '''
 src/strategy/domain/events.py
 '''
-from src.core import BaseEvent
 from dataclasses import dataclass
-from decimal import Decimal
-from enums import StrategyAction
+
+from src.core import BaseEvent
+from src.strategy.domain.value import Signal
 
 
 @dataclass(frozen=True)
 class SignalEvent(BaseEvent):
-    '''
-    SignalEvent occurs when a strategy yields a potential signal to take action in the marketr
+    '''Bus event wrapping a strategy Signal for Risk to evaluate.'''
 
-    Symbol (str): Ticker
-    '''
-    symbol: str
-    action: StrategyAction
-    units: Decimal
-    confidence: Decimal
-    strategy_name: str
-
+    signal: Signal
 
 
 '''
