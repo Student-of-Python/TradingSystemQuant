@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class RuleViolation:
     """Describe why a risk rule rejected a strategy signal."""
 

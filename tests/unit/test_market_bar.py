@@ -95,3 +95,17 @@ def test_from_dict_missing_field():
     with pytest.raises(ValueError, match="close"):
         MarketBar.from_dict({"symbol": "AAPL", "timestamp": TS, "resolution": "DAILY",
                              "open": 1, "high": 1, "low": 1, "volume": 1})
+
+
+def test_whitespace_symbol_non_positive_vwap_and_bad_trade_count():
+    with pytest.raises(ValueError, match="symbol"):
+        make(symbol="   ")
+
+    with pytest.raises(ValueError, match="vwap"):
+        make(vwap="0")
+
+    with pytest.raises(ValueError, match="trade_count"):
+        make(trade_count=-1)
+
+    with pytest.raises(ValueError, match="trade_count"):
+        make(trade_count=True)

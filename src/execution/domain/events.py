@@ -18,7 +18,7 @@ from src.execution.domain.validation import (
 )
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class OrderSubmittedEvent(BaseEvent):
     '''Published when the broker acknowledges receipt of an order.'''
 
@@ -44,7 +44,7 @@ class OrderSubmittedEvent(BaseEvent):
         check_positive_decimal(self.quantity, "quantity")
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class FillEvent(BaseEvent):
     '''Published when an execution fill is recorded against an order.'''
 
@@ -64,7 +64,7 @@ class FillEvent(BaseEvent):
         check_non_negative_decimal(self.commission, "commission")
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class OrderRejectedEvent(BaseEvent):
     '''Published when an order is rejected by execution or the broker.'''
 
@@ -87,7 +87,7 @@ class OrderRejectedEvent(BaseEvent):
         check_positive_decimal(self.quantity, "quantity")
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class OrderCanceledEvent(BaseEvent):
     '''Published when the broker confirms cancellation of an open order.'''
 

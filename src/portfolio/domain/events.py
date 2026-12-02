@@ -16,7 +16,7 @@ from src.portfolio.domain.value import (
 )
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class PortfolioUpdatedEvent(BaseEvent):
     """Published when a booked fill updates a virtual strategy ledger."""
 
@@ -43,7 +43,7 @@ class PortfolioUpdatedEvent(BaseEvent):
         check_finite_decimal(self.net_quantity, "net_quantity", allow_negative=True)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class ReconciliationPassedEvent(BaseEvent):
     """Published when virtual portfolio positions and cash reconcile cleanly with the broker."""
 
@@ -62,7 +62,7 @@ class ReconciliationPassedEvent(BaseEvent):
             raise InitializationInvalidDataValue("symbols_checked must be a non-negative integer.")
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class ReconciliationDriftEvent(BaseEvent):
     """Published immediately when physical broker balances diverge from virtual ledgers."""
 

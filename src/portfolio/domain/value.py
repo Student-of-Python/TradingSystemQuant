@@ -47,7 +47,7 @@ def check_utc_datetime(value: object, field_name: str) -> datetime:
     return value.astimezone(timezone.utc)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class FillNotice:
     fill_id: str
     symbol: str
@@ -70,7 +70,7 @@ class FillNotice:
         object.__setattr__(self, "timestamp", check_utc_datetime(self.timestamp, "timestamp"))
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class PositionSnapshot:
     symbol: str
     quantity: Decimal
@@ -82,7 +82,7 @@ class PositionSnapshot:
     commissions_paid: Decimal
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class NetPositionSnapshot:
     symbol: str
     quantity: Decimal
@@ -93,7 +93,7 @@ class NetPositionSnapshot:
     commissions_paid: Decimal
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class StrategyAccountSnapshot:
     strategy_name: str
     initial_cash: Decimal
@@ -105,7 +105,7 @@ class StrategyAccountSnapshot:
     positions: Mapping[str, PositionSnapshot]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class PortfolioSnapshot:
     initial_cash: Decimal
     unallocated_cash: Decimal
@@ -118,7 +118,7 @@ class PortfolioSnapshot:
     net_positions: Mapping[str, NetPositionSnapshot]
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class BrokerPositionSnapshot:
     """Physical broker position for a single ticker."""
 
@@ -130,7 +130,7 @@ class BrokerPositionSnapshot:
         check_finite_decimal(self.quantity, "quantity", allow_negative=True)
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class BrokerAccountSnapshot:
     """Physical broker cash and net position snapshot for reconciliation."""
 
@@ -152,7 +152,7 @@ class BrokerAccountSnapshot:
         object.__setattr__(self, "positions", MappingProxyType(normalized))
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class DriftDiscrepancy:
     """Single-symbol discrepancy between virtual net position and broker position."""
 

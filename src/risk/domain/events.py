@@ -9,7 +9,7 @@ from src.strategy.domain.events import SignalEvent
 from src.risk.domain.value import RuleViolation
 from src.risk.domain.rules import RiskRule, check_risk_rule
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class RiskApprovedEvent(BaseEvent):
     """Represent a signal that passed every configured risk rule."""
 
@@ -28,7 +28,7 @@ class RiskApprovedEvent(BaseEvent):
         for i, rule in enumerate(self.rules_checked):
             check_risk_rule(rule, f"rules_checked[{i}]")
 
-@dataclass(frozen=True, slots=True, kw_only=True)
+@dataclass(frozen=True, kw_only=True)
 class RiskRejectedEvent(BaseEvent):
     """Represent a signal rejected by one or more risk-rule violations."""
 

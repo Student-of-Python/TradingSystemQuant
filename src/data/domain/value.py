@@ -33,7 +33,7 @@ class MarketBar:
     trade_count: int | None = None
 
     def __post_init__(self):
-        if not self.symbol:
+        if not isinstance(self.symbol, str) or not self.symbol.strip():
             raise ValueError("symbol is missing")
         if self.timestamp.tzinfo is None:
             raise ValueError("timestamp must be timezone-aware")
@@ -43,6 +43,10 @@ class MarketBar:
             object.__setattr__(self, name, _to_decimal(getattr(self, name), name))
         if self.vwap is not None:
             object.__setattr__(self, "vwap", _to_decimal(self.vwap, "vwap"))
+            if self.vwap <= 0:
+                raise ValueError("vwap must be positive")
+        if self.trade_count is not None and (isinstance(self.trade_count, bool) or self.trade_count < 0):
+            raise ValueError("trade_count can't be negative")
 
         if min(self.open, self.high, self.low, self.close) <= 0:
             raise ValueError("prices must be positive")
