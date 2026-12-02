@@ -3,6 +3,7 @@ src/core/protocols.py
 
 -> do I need runtime_checkable if protocol inherit?
 '''
+from __future__ import annotations
 from typing import Protocol, TYPE_CHECKING
 
 if TYPE_CHECKING:
