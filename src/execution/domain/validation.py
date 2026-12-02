@@ -32,6 +32,15 @@ def check_positive_decimal(value: object, field: str) -> None:
         raise ValueError(f"{field} must be greater than 0, got {value}.")
 
 
+def check_non_negative_decimal(value: object, field: str) -> None:
+    if not isinstance(value, Decimal):
+        raise TypeError(f"{field} must be a Decimal, got {type(value).__name__}.")
+    if not value.is_finite():
+        raise ValueError(f"{field} must be finite, got {value}.")
+    if value < 0:
+        raise ValueError(f"{field} must not be negative, got {value}.")
+
+
 def check_utc_datetime(value: object, field: str) -> None:
     if not isinstance(value, datetime):
         raise TypeError(f"{field} must be a datetime, got {type(value).__name__}.")
