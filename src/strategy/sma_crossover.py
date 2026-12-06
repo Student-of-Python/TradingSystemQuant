@@ -5,6 +5,7 @@ from decimal import Decimal
 
 from src.strategy.domain.enums import StrategyAction
 from src.strategy.domain.value import StrategyOutput
+from src.strategy.sizing import units_for_budget
 
 
 class SmaCrossOverStrategy:
@@ -16,11 +17,13 @@ class SmaCrossOverStrategy:
         short_window: int = 20,
         long_window: int = 50,
         units: Decimal = Decimal("1"),
+        budget: Decimal | None = None,
     ):
         self._symbol = symbol
         self._short = short_window
         self._long = long_window
         self._units = units
+        self._budget = budget
         self._closes: list[Decimal] = []
         self._prev_short: Decimal | None = None
         self._prev_long: Decimal | None = None
@@ -69,7 +72,7 @@ class SmaCrossOverStrategy:
         return StrategyOutput(
             symbol=self._symbol,
             action=action,
-            units=self._units,
+            units=units_for_budget(self._budget, self._units, bar.close),
             confidence=Decimal("1"),
             strategy_name=self.strategy_id,
             price=bar.close,
